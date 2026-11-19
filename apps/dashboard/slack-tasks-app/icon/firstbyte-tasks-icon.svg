@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-labelledby="title">
+<title id="title">FirstByte Tasks</title>
+<rect width="512" height="512" fill="#2e7d4f"/>
+<defs>
+<mask id="mB" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+<rect width="512" height="512" fill="#fff"/>
+<g fill="#000">
+<circle cx="349.0" cy="157.0" r="21.0"/>
+<circle cx="371.5" cy="182.5" r="21.0"/>
+<circle cx="398.5" cy="190.0" r="21.0"/>
+<polygon points="349.0,28.0 526.0,28.0 526.0,190.0 398.5,190.0 371.5,182.5 349.0,157.0"/>
+</g>
+</mask>
+</defs>
+<rect x="84" y="262" width="34" height="76" rx="14" fill="#e9e0cc"/>
+<rect x="394" y="262" width="34" height="76" rx="14" fill="#e9e0cc"/>
+<rect x="249" y="96" width="14" height="60" rx="7" fill="#e9e0cc"/>
+<circle cx="256" cy="86" r="20" fill="#c4f0d2"/>
+<g mask="url(#mB)">
+<rect x="106" y="148" width="300" height="300" rx="44" fill="#faf5eb"/>
+<rect x="164" y="206" width="184" height="184" rx="28" fill="#1d4f33"/>
+</g>
+<path d="M194 300 Q214 272 234 300" fill="none" stroke="#c4f0d2" stroke-width="14" stroke-linecap="round"/>
+<path d="M278 300 Q298 272 318 300" fill="none" stroke="#c4f0d2" stroke-width="14" stroke-linecap="round"/>
+<path d="M234 334 Q256 354 278 334" fill="none" stroke="#c4f0d2" stroke-width="11" stroke-linecap="round"/>
+<ellipse cx="196" cy="336" rx="12" ry="8" fill="#f3a69c" opacity=".85"/>
+<ellipse cx="316" cy="336" rx="12" ry="8" fill="#f3a69c" opacity=".85"/>
+</svg>
