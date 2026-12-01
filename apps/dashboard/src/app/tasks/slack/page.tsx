@@ -39,7 +39,7 @@ export default async function SlackSetupPage() {
       <PageHeader
         back={<BackLink href="/tasks" label="Back to Tasks" />}
         title="Slack setup"
-        description="Who gets DMs from the FirstByte Tasks bot. Only the president, VP and website lead see this page."
+        description="Who gets DMs from the FirstByte Tasks bot. Only super admins see this page."
       />
       <div className="flex max-w-4xl flex-col gap-5">
         {!botConfigured && (

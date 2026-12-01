@@ -342,8 +342,8 @@ function positiveInt(raw: string | undefined): number | null {
 /**
  * Whether "Only mine" is on when the URL doesn't say.
  *
- * Regular e-board members start on their own tasks, super admins (the
- * president, VP and website lead) on everyone's. A Board link that already
+ * Regular e-board members start on their own tasks, super admins on
+ * everyone's. A Board link that already
  * picks a person or a team starts with it off for everyone, so it shows what
  * it points at. This only decides what the board shows first: every e-board
  * member can still read every task.

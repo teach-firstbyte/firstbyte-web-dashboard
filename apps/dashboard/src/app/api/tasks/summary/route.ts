@@ -7,8 +7,7 @@ import {
   setSummarySchedule,
 } from "@/server/tasks/weekly-summary";
 
-const FORBIDDEN =
-  "Only the president, VP and website lead can change the weekly summary.";
+const FORBIDDEN = "Only super admins can change the weekly summary.";
 
 /**
  * The weekly task summary's day and hour (Boston time), when the next one

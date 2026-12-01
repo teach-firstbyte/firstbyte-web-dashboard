@@ -34,8 +34,7 @@ import { EBOARD_MEMBERSHIP_WHERE, EBOARD_USER_WHERE } from "./select";
 import { slackMemberIdForDm } from "./slack-links";
 
 /**
- * The weekly task summary (#139): a Slack DM to each super admin (the
- * president, VP and website lead) who is on the e-board and linked to Slack,
+ * The weekly task summary (#139): a Slack DM to each super admin who is on the e-board and linked to Slack,
  * with what's overdue or due in the next 7 days by person, the tasks that
  * need a new owner, and who isn't connected to Slack.
  *
@@ -56,8 +55,7 @@ import { slackMemberIdForDm } from "./slack-links";
 
 const SETTINGS_ID = 1;
 
-const FORBIDDEN_MESSAGE =
-  "Only the president, VP and website lead can change the weekly summary.";
+const FORBIDDEN_MESSAGE = "Only super admins can change the weekly summary.";
 
 function dateOnly(iso: string): Date {
   return new Date(`${iso}T00:00:00.000Z`);

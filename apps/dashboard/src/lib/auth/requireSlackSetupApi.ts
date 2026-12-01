@@ -16,7 +16,7 @@ type SlackSetupApiResult =
  * `forbiddenMessage` is the 403's error text, for the weekly summary's route.
  */
 export async function requireSlackSetupApi(
-  forbiddenMessage = "Only the president, VP and website lead can manage Slack links.",
+  forbiddenMessage = "Only super admins can manage Slack links.",
 ): Promise<SlackSetupApiResult> {
   const { user, error } = await requireUserApi();
   if (error) return { user: null, error };

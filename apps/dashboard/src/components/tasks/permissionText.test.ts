@@ -29,28 +29,28 @@ describe("lockedHint", () => {
   test("names the owner, the creator and the super admins", () => {
     assert.equal(
       lockedHint(task()),
-      "Only Priya (the owner), Sam Lee (the creator), or the president, VP and website lead can change this",
+      "Only Priya (the owner), Sam Lee (the creator), or super admins can change this",
     );
   });
 
   test("leaves out an owner who has left the e-board", () => {
     assert.equal(
       lockedHint(task({ needsNewOwner: true })),
-      "Only Sam Lee (the creator) or the president, VP and website lead can change this",
+      "Only Sam Lee (the creator) or super admins can change this",
     );
   });
 
   test("names an owner who created the task once", () => {
     assert.equal(
       lockedHint(task({ createdBy: PRIYA })),
-      "Only Priya Shah (the owner and creator) or the president, VP and website lead can change this",
+      "Only Priya Shah (the owner and creator) or super admins can change this",
     );
   });
 
   test("leaves only the super admins when that owner has left", () => {
     assert.equal(
       lockedHint(task({ createdBy: PRIYA, needsNewOwner: true })),
-      "Only the president, VP and website lead can change this",
+      "Only super admins can change this",
     );
   });
 
@@ -58,7 +58,7 @@ describe("lockedHint", () => {
     const samOwner = { id: 4, name: "Sam Ortiz", preferredName: null };
     assert.equal(
       lockedHint(task({ owner: samOwner })),
-      "Only Sam (the owner), Sam Lee (the creator), or the president, VP and website lead can change this",
+      "Only Sam (the owner), Sam Lee (the creator), or super admins can change this",
     );
   });
 
@@ -66,7 +66,7 @@ describe("lockedHint", () => {
     const createdBy = { ...NAMELESS, id: 5 };
     assert.equal(
       lockedHint(task({ owner: NAMELESS, createdBy })),
-      "Only the owner, the creator, or the president, VP and website lead can change this",
+      "Only the owner, the creator, or super admins can change this",
     );
   });
 });
@@ -75,35 +75,35 @@ describe("permissionNote", () => {
   test("tells the owner who can change the rest", () => {
     assert.equal(
       permissionNote(task({ changeStatus: true })),
-      "You can change the status. Only Sam Lee, who created this, or the president, VP and website lead can change the rest.",
+      "You can change the status. Only Sam Lee, who created this, or super admins can change the rest.",
     );
   });
 
   test("names the owner and the creator to anyone else", () => {
     assert.equal(
       permissionNote(task()),
-      "This task is read-only for you. Priya, who owns it, can change the status. Sam Lee, who created it, and the president, VP and website lead can change everything.",
+      "This task is read-only for you. Priya, who owns it, can change the status. Sam Lee, who created it, and super admins can change everything.",
     );
   });
 
   test("leaves out an owner who has left the e-board", () => {
     assert.equal(
       permissionNote(task({ needsNewOwner: true })),
-      "This task is read-only for you. Sam Lee, who created it, and the president, VP and website lead can change everything.",
+      "This task is read-only for you. Sam Lee, who created it, and super admins can change everything.",
     );
   });
 
   test("names an owner who created the task once", () => {
     assert.equal(
       permissionNote(task({ createdBy: PRIYA })),
-      "This task is read-only for you. Priya Shah, who owns and created it, and the president, VP and website lead can change everything.",
+      "This task is read-only for you. Priya Shah, who owns and created it, and super admins can change everything.",
     );
   });
 
   test("leaves only the super admins when that owner has left", () => {
     assert.equal(
       permissionNote(task({ createdBy: PRIYA, needsNewOwner: true })),
-      "This task is read-only for you. Only the president, VP and website lead can change it.",
+      "This task is read-only for you. Only super admins can change it.",
     );
   });
 
@@ -111,11 +111,11 @@ describe("permissionNote", () => {
     const createdBy = { ...NAMELESS, id: 5 };
     assert.equal(
       permissionNote(task({ owner: NAMELESS, createdBy })),
-      "This task is read-only for you. The owner can change the status. The creator and the president, VP and website lead can change everything.",
+      "This task is read-only for you. The owner can change the status. The creator and super admins can change everything.",
     );
     assert.equal(
       permissionNote(task({ createdBy, changeStatus: true })),
-      "You can change the status. Only the creator or the president, VP and website lead can change the rest.",
+      "You can change the status. Only the creator or super admins can change the rest.",
     );
   });
 });
