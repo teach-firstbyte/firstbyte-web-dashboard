@@ -37,6 +37,14 @@ const PROMOTION_COPY: Record<
 };
 
 /**
+ * Added to every promotion's confirm message. There is no demotion yet, and a
+ * new super admin can delete other officers' accounts, so a wrong click can
+ * only be fixed in the database.
+ */
+const NO_UNDO =
+  "This can't be undone from the dashboard: there is no way to lower a role yet.";
+
+/**
  * The "Promote" block in a member's panel, for super admins.
  *
  * One button per role in promotableRoles, the same rule promoteUser enforces
@@ -110,7 +118,7 @@ export function PromoteMember({
           if (!open) setConfirming(null);
         }}
         title={copy ? `Make ${who} ${copy.withArticle}?` : "Promote"}
-        message={copy?.access}
+        message={copy && `${copy.access} ${NO_UNDO}`}
         confirmLabel={copy ? `Make ${copy.name}` : "Promote"}
         pending={action.pending}
         error={action.error}

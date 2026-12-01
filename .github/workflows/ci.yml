@@ -78,6 +78,10 @@ jobs:
 
       - run: npm run typecheck:dashboard
 
+      # Only the tests that need no database. The *.db.test.ts files need a
+      # local Supabase, which CI does not start.
+      - run: npm run test:unit:dashboard
+
       - run: npm run build:dashboard
 
       # Must follow the build: it reads .next/static/chunks, the files actually

@@ -17,11 +17,22 @@ export const OFFICER_ROLES: OfficerRoleValue[] = [
 ];
 
 /** Every role from lowest to highest. Promoting moves a person rightwards. */
-export const ROLES_LOW_TO_HIGH: readonly RoleValue[] = [
+export const ROLES_LOW_TO_HIGH = [
   ROLE.NORTHEASTERN_STUDENT,
   ROLE.NORTHEASTERN_ADMIN,
   ROLE.SUPER_ADMIN,
-];
+] as const satisfies readonly RoleValue[];
+
+/**
+ * Fails to compile when a role is missing from ROLES_LOW_TO_HIGH. A missing
+ * role has no rank, so promotableRoles would quietly offer that person nothing.
+ */
+export type EveryRoleRanked = Assert<
+  [Exclude<RoleValue, (typeof ROLES_LOW_TO_HIGH)[number]>] extends [never]
+    ? true
+    : false
+>;
+type Assert<T extends true> = T;
 
 export function isOfficer(user: { role: RoleValue }) {
   return isOfficerRole(user.role);

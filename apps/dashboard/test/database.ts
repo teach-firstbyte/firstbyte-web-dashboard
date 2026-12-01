@@ -11,6 +11,14 @@ export const TEST_DATABASE_URL =
   process.env.TEST_DATABASE_URL ??
   "postgresql://postgres:postgres@127.0.0.1:54322/firstbyte_test";
 
+/**
+ * The Postgres schema Prisma puts the tables in: the URL's `?schema=`, or
+ * `public` when it has none, the same default Prisma uses.
+ */
+export function schemaOf(url: string): string {
+  return new URL(url).searchParams.get("schema") || "public";
+}
+
 export function assertSafeToWipe(url: string) {
   const { hostname, pathname } = new URL(url);
   const local = ["127.0.0.1", "localhost", "::1", "[::1]"].includes(hostname);

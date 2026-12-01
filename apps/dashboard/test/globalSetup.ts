@@ -1,6 +1,17 @@
 import { execFileSync } from "node:child_process";
+import { createRequire } from "node:module";
+import path from "node:path";
 import { PrismaClient } from "@prisma/client";
-import { assertSafeToWipe, TEST_DATABASE_URL } from "./database";
+import { assertSafeToWipe, schemaOf, TEST_DATABASE_URL } from "./database";
+
+/**
+ * The Prisma CLI's entry file, run with this same Node. Not `npx prisma`:
+ * on Windows npx is npx.cmd, which execFileSync cannot start without a shell.
+ */
+const PRISMA_CLI = path.join(
+  path.dirname(createRequire(import.meta.url).resolve("prisma/package.json")),
+  "build/index.js",
+);
 
 /**
  * Runs once before the db tests.
@@ -15,7 +26,7 @@ import { assertSafeToWipe, TEST_DATABASE_URL } from "./database";
 export default async function setup() {
   assertSafeToWipe(TEST_DATABASE_URL);
 
-  execFileSync("npx", ["prisma", "migrate", "deploy"], {
+  execFileSync(process.execPath, [PRISMA_CLI, "migrate", "deploy"], {
     stdio: "inherit",
     env: {
       ...process.env,
@@ -24,13 +35,19 @@ export default async function setup() {
     },
   });
 
+  // The schema the migrations just used, which is `public` unless the URL
+  // names another with `?schema=`.
+  const schema = schemaOf(TEST_DATABASE_URL);
   const prisma = new PrismaClient({ datasourceUrl: TEST_DATABASE_URL });
   try {
     const tables = await prisma.$queryRaw<{ tablename: string }[]>`
       SELECT tablename FROM pg_tables
-      WHERE schemaname = 'public' AND tablename <> '_prisma_migrations'`;
+      WHERE schemaname = ${schema} AND tablename <> '_prisma_migrations'`;
     if (tables.length > 0) {
-      const list = tables.map((t) => `"public"."${t.tablename}"`).join(", ");
+      const quote = (name: string) => `"${name.replaceAll('"', '""')}"`;
+      const list = tables
+        .map((t) => `${quote(schema)}.${quote(t.tablename)}`)
+        .join(", ");
       await prisma.$executeRawUnsafe(
         `TRUNCATE ${list} RESTART IDENTITY CASCADE`,
       );
