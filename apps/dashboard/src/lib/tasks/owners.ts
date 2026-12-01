@@ -1,7 +1,7 @@
 /**
  * Owner-picker helpers, shared by the meeting page's Action items (#134) and
- * the board's New task form (#135). No imports, so client components and
- * `node --test` both load it as it is.
+ * the board's New task form (#135). No imports, so client components
+ * can load it.
  */
 
 /**

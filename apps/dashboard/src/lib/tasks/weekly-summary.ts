@@ -8,7 +8,7 @@
  * server/tasks/weekly-summary.ts records and sends what these decide, and
  * weekly-summary.test.ts covers them.
  *
- * Imports only other import-free lib files, so `node --test` loads it as it is.
+ * Imports only other import-free lib files.
  *
  * Every day and hour is Boston time, whatever the server's own zone. The
  * schedule is worked out on Boston's wall clock (the day and the hour), never

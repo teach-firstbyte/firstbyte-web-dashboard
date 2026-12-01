@@ -1,7 +1,7 @@
-// Runs with --conditions=react-server (see the "test" script) so that
-// `import "server-only"` resolves to its empty build instead of throwing.
+// vitest.config.ts points `server-only` at an empty file, so slack.ts's
+// `import "server-only"` doesn't throw here.
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, test } from "node:test";
+import { afterEach, beforeEach, test } from "vitest";
 
 import { sendSlackDm } from "./slack.ts";
 

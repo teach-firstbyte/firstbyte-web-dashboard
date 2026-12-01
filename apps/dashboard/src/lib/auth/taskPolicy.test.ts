@@ -1,23 +1,15 @@
-/**
- * The permission rules for e-board tasks. Run with `npm test`.
- *
- * Node runs this file as it is (it strips the types), with no test framework
- * installed. Node can't resolve "./taskPolicy" without its extension, and tsc
- * won't accept "./taskPolicy.ts", so the module is loaded by URL and typed
- * from a type-only import, which Node erases.
- */
+/** The permission rules for e-board tasks. Run with `npm run test:unit`. */
 import assert from "node:assert/strict";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 
-type Policy = typeof import("./taskPolicy");
-const {
+import {
   canAccessTasks,
   canChangeTaskStatus,
   canDeleteTask,
   canEditTask,
   canManageSlackLinks,
   canUpdateTaskFields,
-} = (await import(new URL("./taskPolicy.ts", import.meta.url).href)) as Policy;
+} from "./taskPolicy.ts";
 
 const OWNER = 1;
 const CREATOR = 2;

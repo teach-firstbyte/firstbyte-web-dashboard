@@ -78,8 +78,9 @@ jobs:
 
       - run: npm run typecheck:dashboard
 
-      # Node's built-in test runner on src/**/*.test.ts (no extra packages).
-      - run: npm run test:dashboard
+      # Only the tests that need no database. The *.db.test.ts files need a
+      # local Supabase, which CI does not start.
+      - run: npm run test:unit:dashboard
 
       - run: npm run build:dashboard
 

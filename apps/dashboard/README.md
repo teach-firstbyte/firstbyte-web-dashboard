@@ -399,7 +399,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 - UI components use shadcn/ui and Tailwind CSS
 - Dashboard is responsive and accessible
 - Use TypeScript throughout
-- Tests use Node's built-in test runner, with no extra packages. Put a `*.test.ts` file next to the code under `src/` and run `npm test`. Import other files by relative path with the `.ts` extension (`./slack.ts`), since Node runs the TypeScript directly and doesn't know the `@/` alias. CI runs the tests on every pull request.
+- Tests use [Vitest](https://vitest.dev). Put a `*.test.ts` file next to the code under `src/` and run `npm run test:unit`. A `*.db.test.ts` file runs against a local test database instead (`npm run test:db`, needs local Supabase; see the root README). CI runs the `*.test.ts` files on every pull request.
 
 ---
 

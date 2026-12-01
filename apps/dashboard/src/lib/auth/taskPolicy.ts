@@ -7,8 +7,9 @@
  *   - The board (#135) can show or hide a button with the same line the
  *     server enforces, so the two can't disagree. Same idea as
  *     lib/auth/teamPolicy.ts, and the same no-@prisma/client rule applies.
- *   - It has no runtime imports, so `node --test` loads it as it is.
- *     taskPolicy.test.ts covers every rule here. Keep it import-free.
+ *   - It has no runtime imports, so a client component can use it without
+ *     pulling in server code. taskPolicy.test.ts covers every rule here.
+ *     Keep it import-free.
  *
  * The rules:
  *   - Only approved EBOARD members and super admins can read or write tasks.

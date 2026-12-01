@@ -10,7 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { describe, test } from "node:test";
+import { describe, test } from "vitest";
 
 import { groupTasks, summarize, type BoardTaskFields } from "./board.ts";
 import { ownerNeedsReplacing } from "./owners.ts";

@@ -5,7 +5,7 @@
  * decide, and reminders.test.ts covers them.
  *
  * Imports nothing but lib/format.ts and lib/tasks/board.ts (both
- * import-free), so `node --test` loads it as it is.
+ * import-free).
  *
  * Dates are "YYYY-MM-DD" days with no time, as TaskView sends dueDate. Every
  * "today" and "9am" is Boston time (America/New_York), whatever the server's

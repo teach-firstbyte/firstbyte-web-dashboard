@@ -1,6 +1,6 @@
 // What the board says about who can change a task the viewer can't, so the
-// kanban's lock hint and the task panel's note tell the same story. Pure, so
-// `node --test` covers it (permissionText.test.ts).
+// kanban's lock hint and the task panel's note tell the same story. Pure, and
+// permissionText.test.ts covers it.
 //
 // The rule (lib/auth/taskPolicy.ts): the owner can change the status, the
 // creator and the super admins can change everything. An owner who has left

@@ -3,7 +3,7 @@
  * "next week", "+3d", "2w", "12/4", "nov 30", "30".
  *
  * Shared by the meeting page's Action items (#134) and the board's New task
- * form (#135). Pure and import-light, so `node --test` loads it as it is.
+ * form (#135). Pure and import-light, so client components can use it.
  *
  * Every date is a plain calendar day, "YYYY-MM-DD", and "today" is today in
  * Boston (the club's time zone), never the browser's or the server's. The math

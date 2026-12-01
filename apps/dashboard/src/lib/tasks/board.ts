@@ -1,8 +1,8 @@
 /**
  * The Tasks board's sorting, grouping and date wording.
  *
- * Pure and import-free, like lib/auth/taskPolicy.ts, so `node --test` loads it
- * as it is and the client bundle gets no server code. board.test.ts covers it.
+ * Pure and import-free, like lib/auth/taskPolicy.ts, so the client
+ * bundle gets no server code. board.test.ts covers it.
  *
  * Every date here is a "YYYY-MM-DD" string with no time, as the API sends
  * dueDate. They are read as UTC midnights, only ever compared with each other,

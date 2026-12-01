@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 
 import { addDays, type BoardTaskFields } from "./board.ts";
 import { selectMyTasks } from "./home.ts";

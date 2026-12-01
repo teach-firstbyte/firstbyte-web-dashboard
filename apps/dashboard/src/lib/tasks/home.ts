@@ -2,7 +2,7 @@
  * What the My tasks card on Home picks out of the viewer's tasks.
  *
  * Pure and import-free apart from board.ts (itself import-free), so
- * `node --test` loads it as it is and the client bundle gets no server code.
+ * the client bundle gets no server code.
  * home.test.ts covers it. Dates are "YYYY-MM-DD" strings, and "today" is the
  * server's Boston date (clubToday), as on the board.
  */

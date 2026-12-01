@@ -14,6 +14,7 @@
  * caught up. Fix lib/enums.ts; do not weaken the assertion.
  */
 import type {
+  AccountStatus,
   AttendanceStatus,
   Role,
   TaskStatus,
@@ -21,6 +22,7 @@ import type {
   TeamMemberStatus,
 } from "@prisma/client";
 import type {
+  AccountStatusValue,
   AttendanceStatusValue,
   RoleValue,
   TaskStatusValue,
@@ -41,6 +43,9 @@ type Exact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 type Assert<T extends true> = T;
 
 export type RoleInSync = Assert<Exact<RoleValue, Role>>;
+export type AccountStatusInSync = Assert<
+  Exact<AccountStatusValue, AccountStatus>
+>;
 export type AttendanceStatusInSync = Assert<
   Exact<AttendanceStatusValue, AttendanceStatus>
 >;

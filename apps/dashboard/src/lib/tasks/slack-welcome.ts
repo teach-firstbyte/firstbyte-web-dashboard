@@ -6,8 +6,8 @@
 // setting and sends it; the PUT /api/tasks/slack/<userId> route decides
 // whether to (welcomeDmFor). slack-welcome.test.ts covers them.
 //
-// Imports only other import-free lib files, so `node --test` loads it as it is
-// and the setup page's client bundle gets no server code.
+// Imports only other import-free lib files, so the setup page's client bundle
+// gets no server code.
 
 import { escapeSlackText, link, type SlackMessage } from "./slack-messages.ts";
 
