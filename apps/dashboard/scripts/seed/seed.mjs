@@ -21,6 +21,9 @@
  *     is set. All but one are linked to their Slack sandbox accounts.
  *   - e-board tasks at every reminder stage (see seedTasks), so the next run
  *     of the reminder job after 9am Boston time sends a few real DMs
+ *   - a full board of demo tasks for everyone on the e-board, including the
+ *     real officers and the test admin and officer (see seedDemoTasks). They
+ *     never trigger a reminder on the day of the seed.
  *
  * Re-runnable: it empties every app table first and restarts the ids, and
  * random choices come from a fixed seed, so each run gives the same club.
@@ -779,19 +782,76 @@ async function seedDatabase(tx, { teams, officers, now }) {
       : [{ userId: eboardRows[i].id, slackUserId: p.slackUserId }],
   );
   await tx.slackLink.createMany({ data: links });
-  const tasks = seedTasks({
+  const eboardByFirstName = Object.fromEntries(
+    FAKE_EBOARD.map((p, i) => [p.name.split(" ")[0], eboardRows[i]]),
+  );
+  const closedEboardMeetings = meetingRows.filter(
+    (m) => m.type === "EBOARD_MEETING" && m.attendanceClosedAt,
+  );
+  const reminderTasks = seedTasks({
     now,
-    eboard: Object.fromEntries(
-      FAKE_EBOARD.map((p, i) => [p.name.split(" ")[0], eboardRows[i]]),
-    ),
+    eboard: eboardByFirstName,
     // Approved, but not on the e-board: their task "needs a new owner".
     outsider: memberRows.find((u) => u.status === "APPROVED"),
     teamId,
-    meeting: meetingRows
-      .filter((m) => m.type === "EBOARD_MEETING" && m.attendanceClosedAt)
-      .at(-1),
+    meeting: closedEboardMeetings.at(-1),
   });
-  await tx.task.createMany({ data: tasks });
+  // Everyone on the e-board, with the team they lead, for the demo tasks.
+  const eboardName = inviteOnly?.name;
+  const leadOf = (teamsList) =>
+    teamsList.find((m) => m.team !== eboardName && m.role === "LEAD")?.team ??
+    null;
+  const demoPeople = [
+    ...officers.flatMap((o, i) =>
+      (o.teams ?? []).some((m) => m.team === eboardName)
+        ? [{ row: officerRows[i], leads: leadOf(o.teams) }]
+        : [],
+    ),
+    ...FAKE_EBOARD.map((p, i) => ({
+      row: eboardRows[i],
+      leads: p.leads ?? null,
+    })),
+  ];
+  const demo = seedDemoTasks({
+    now,
+    admin,
+    officer,
+    officerLeads: openTeams[0]?.name ?? null,
+    people: demoPeople,
+    president: eboardByFirstName.Maya,
+    vicePresident: eboardByFirstName.Daniel,
+    teamId,
+    meetings: closedEboardMeetings,
+  });
+  const taskRows = await tx.task.createManyAndReturn({
+    data: [...reminderTasks, ...demo],
+  });
+  // Alex isn't in the Slack sandbox, so the "assigned" DM for his task was
+  // given up on. The board shows "Reminder not delivered" on it right away,
+  // without anyone calling the reminder job.
+  const alexTask = taskRows.find(
+    (t) => t.ownerId === eboardByFirstName.Alex.id && t.status !== "DONE",
+  );
+  const reminders = alexTask
+    ? [
+        {
+          taskId: alexTask.id,
+          kind: "ASSIGNED",
+          recipientId: alexTask.ownerId,
+          dueDate: alexTask.dueDate,
+          eventKey: alexTask.createdAt.toISOString(),
+          text: `Maya assigned you a task: *${alexTask.title}*`,
+          status: "FAILED",
+          attempts: 6,
+          firstAttemptAt: alexTask.createdAt,
+          nextAttemptAt: alexTask.createdAt,
+          finishedAt: new Date(alexTask.createdAt.getTime() + DAY),
+          lastError: "channel_not_found",
+          createdAt: alexTask.createdAt,
+        },
+      ]
+    : [];
+  await tx.taskReminder.createMany({ data: reminders });
 
   return {
     teams: teamRows.length,
@@ -804,8 +864,22 @@ async function seedDatabase(tx, { teams, officers, now }) {
     "attendance records": attendance.length,
     feedback: feedback.length,
     "slack links": links.length,
-    "e-board tasks": tasks.length,
+    "e-board tasks (reminder fixtures / demo)": `${reminderTasks.length} / ${demo.length}`,
+    "task reminders": reminders.length,
   };
+}
+
+/**
+ * When a seeded task was last changed, which the kanban shows as "Done <day>".
+ * Open tasks: when they were created. Done ones: the evening before they were
+ * due, kept between their creation and now.
+ */
+function lastChanged({ status, dueDate, createdAt }, now) {
+  if (status !== "DONE") return createdAt;
+  const eveningBefore = dueDate.getTime() - DAY + 23 * HOUR;
+  return new Date(
+    Math.min(now.getTime(), Math.max(createdAt.getTime(), eveningBefore)),
+  );
 }
 
 /** Today's date in Boston, "YYYY-MM-DD", plus `days`. */
@@ -827,7 +901,9 @@ function bostonDay(now, days = 0) {
  *   Daniel   due today                 -> "due today"
  *   Jordan   due yesterday             -> "overdue" to Jordan and to Maya (creator)
  *   Maya     due in 2 days             -> "due in 2 days"
- *   Alex     due in 2 days             -> fails (not in the sandbox): "Reminder not delivered"
+ *   Alex     due in 2 days             -> fails (not in the sandbox). Its
+ *                                         "assigned" DM is seeded as failed, so
+ *                                         "Reminder not delivered" shows already
  *   Taylor   due today                 -> nothing: not connected to Slack
  *   Riley    Done                      -> nothing
  *   outsider due in 3 days             -> nothing: needs a new owner
@@ -884,7 +960,250 @@ function seedTasks({ now, eboard, outsider, teamId, meeting }) {
       }),
     );
   }
-  return tasks;
+  return tasks.map((t) => ({ ...t, updatedAt: lastChanged(t, now) }));
+}
+
+/** Realistic work for each team, for the demo tasks. Used in order. */
+const DEMO_TASK_POOL = {
+  "CS Curricula": [
+    { title: "Finish the Scratch lesson plan for week 6" },
+    {
+      title: "Review the intro-to-Python slides",
+      notes: "Cut it down to 20 minutes. The kids lost focus last time.",
+    },
+    { title: "Write the end-of-unit coding quiz" },
+    { title: "Print the debugging worksheets" },
+    { title: "Record a demo video of the maze game" },
+    { title: "Grade the week 5 project submissions" },
+    { title: "Write the instructor notes for unit 4" },
+  ],
+  "STEM Curricula": [
+    {
+      title: "Order breadboards and LEDs for the circuits unit",
+      notes: "Budget is $150. Get the receipt to the treasurer.",
+    },
+    { title: "Test run the paper-rocket activity" },
+    { title: "Write the lab safety handout" },
+    { title: "Restock the STEM supply bin" },
+    { title: "Plan the bridge-building challenge" },
+    { title: "Find a guest scientist for the chemistry day" },
+    { title: "Write the parent permission slip for the field trip" },
+  ],
+  Website: [
+    { title: "Add the spring dates to the events page" },
+    {
+      title: "Fix the mobile menu on the sponsors page",
+      notes: "It overlaps the logo on iPhone SE sizes.",
+    },
+    { title: "Write alt text for the gallery photos" },
+    { title: "Put the volunteer interest form on the site" },
+    { title: "Swap in the new sponsor logos" },
+    { title: "Speed up the home page images" },
+    { title: "Add the spring officer bios" },
+  ],
+  Events: [
+    {
+      title: "Confirm catering for the end-of-semester social",
+      notes: "About 60 people. Two vegan and one gluten-free so far.",
+    },
+    { title: "Book a room for the spring hack night" },
+    { title: "Line up two FirstBites speakers" },
+    { title: "Write the run-of-show for the spring showcase" },
+    { title: "Get the photo release forms printed" },
+    { title: "Order pizza for the hack night" },
+    { title: "Make the sign-in sheet for the showcase" },
+  ],
+  "Brand and Marketing": [
+    { title: "Design the spring recruitment flyer" },
+    { title: "Schedule next week's Instagram posts" },
+    {
+      title: "Order club stickers",
+      notes: "Same design as last year, 500 of them.",
+    },
+    { title: "Film a 30-second recap reel of the showcase" },
+    { title: "Refresh the LinkedIn page banner" },
+    { title: "Write the newsletter feature on the showcase" },
+    { title: "Make the meet-the-e-board Instagram carousel" },
+  ],
+  general: [
+    { title: "Draft the spring semester calendar" },
+    {
+      title: "Reconcile the treasury spreadsheet",
+      notes: "Match it against the SGA ledger before break.",
+    },
+    { title: "Email partner schools about spring sessions" },
+    { title: "Update the officer transition doc" },
+    { title: "Renew the student org registration" },
+    { title: "Collect volunteer hours for the fall report" },
+    { title: "Write thank-you notes to the fall sponsors" },
+    { title: "Set up the shared drive for spring" },
+    { title: "Book the room for next week's e-board meeting" },
+    {
+      title: "Draft the spring recruitment plan",
+      notes: "Goal: 40 new members. Lean on the involvement fair.",
+    },
+    { title: "Send the fall attendance numbers to the advisor" },
+    { title: "Plan the e-board holiday dinner" },
+    { title: "Reach out to two new sponsors" },
+    { title: "Update the club constitution with the new roles" },
+    { title: "Get quotes for spring club t-shirts" },
+    { title: "Write the end-of-semester survey" },
+  ],
+};
+
+/**
+ * Due date (days from today) and status for each demo task, handed out in a
+ * rotating order so the board has a believable mix: most tasks due in the next
+ * few weeks, some already Done, and only a few overdue.
+ */
+const DEMO_SHAPES = [
+  { days: 3, status: "IN_PROGRESS" },
+  { days: 9, status: "TODO" },
+  { days: -8, status: "DONE" },
+  { days: 1, status: "TODO" },
+  { days: 13, status: "TODO" },
+  { days: 5, status: "IN_PROGRESS" },
+  { days: -3, status: "DONE" },
+  { days: 20, status: "TODO" },
+  { days: 2, status: "TODO" },
+];
+
+/**
+ * A full, believable e-board board for demos, on top of seedTasks' reminder
+ * fixtures: tasks for everyone on the e-board (the real officers, the fake
+ * e-board and the two test logins), drawn from the work of the team each one
+ * leads, spread over the last few e-board meetings' action items.
+ *
+ * The test admin and test officer get a hand-picked set, so whoever demos with
+ * them sees every part of Home's My tasks card and the board: overdue, due
+ * today, due this week, later and Done. The test officer's tasks were created
+ * by the test admin, so logging in as the officer shows that an owner can
+ * change only the status.
+ *
+ * Every one of these has remindersFrom = now, so calling the reminder job
+ * today sends only seedTasks' fixtures, never a DM for a demo task.
+ */
+function seedDemoTasks({
+  now,
+  admin,
+  officer,
+  officerLeads,
+  people,
+  president,
+  vicePresident,
+  teamId,
+  meetings,
+}) {
+  const tasks = [];
+  const meetingAt = (n) => meetings.at(n) ?? null;
+  // Older work came out of older meetings; a few tasks were added between.
+  const meetingFor = (days, k) => {
+    if (k % 4 === 3) return null;
+    if (days <= -5) return meetingAt(-3);
+    if (days < 0) return meetingAt(-2);
+    return meetingAt(k % 2 === 0 ? -1 : -2);
+  };
+  const add = (owner, createdBy, { title, notes }, days, status, k, team) => {
+    const meeting = meetingFor(days, k);
+    const createdAt = meeting
+      ? new Date(meeting.scheduledAt.getTime() + HOUR + k * 60 * 1000)
+      : new Date(
+          Math.min(
+            now.getTime() - 2 * DAY,
+            bostonDay(now, days).getTime() - 6 * DAY,
+          ) -
+            k * HOUR,
+        );
+    tasks.push({
+      title,
+      notes: notes ?? null,
+      ownerId: owner.id,
+      createdById: createdBy.id,
+      dueDate: bostonDay(now, days),
+      status,
+      teamId: team ? (teamId[team] ?? null) : null,
+      meetingId: meeting?.id ?? null,
+      createdAt,
+      remindersFrom: now,
+    });
+  };
+
+  // The test admin: every state the My tasks card and the board can show.
+  [
+    [
+      {
+        title: "Submit the spring budget request to SGA",
+        notes: "Treasurer has the numbers. Needs a president's sign-off too.",
+      },
+      -1,
+      "IN_PROGRESS",
+      president,
+    ],
+    [
+      { title: "Finalize the spring semester calendar" },
+      0,
+      "IN_PROGRESS",
+      admin,
+    ],
+    [
+      { title: "Confirm partner schools for spring sessions" },
+      2,
+      "TODO",
+      vicePresident,
+    ],
+    [{ title: "Write the December newsletter intro" }, 4, "TODO", admin],
+    [{ title: "Plan the officer transition meeting" }, 12, "TODO", president],
+    [{ title: "Collect officer availability for spring" }, -5, "DONE", admin],
+  ].forEach(([item, days, status, by], k) =>
+    add(admin, by, item, days, status, k, null),
+  );
+
+  // The test officer: created by the test admin, so the officer can only
+  // move them along.
+  [
+    [
+      {
+        title: "Pair new volunteers with lead instructors",
+        notes: "Six new volunteers this semester. Aim for one per classroom.",
+      },
+      1,
+      "IN_PROGRESS",
+    ],
+    [{ title: "Review the unit 3 Scratch slides" }, 3, "TODO"],
+    [{ title: "Send the lesson schedule to the partner school" }, 8, "TODO"],
+    [{ title: "Run the instructor training session" }, -4, "DONE"],
+  ].forEach(([item, days, status], k) =>
+    add(officer, admin, item, days, status, k, officerLeads),
+  );
+
+  // Everyone else on the e-board: two or three tasks from their own team.
+  const used = {};
+  const nextFrom = (pool) => {
+    const list = DEMO_TASK_POOL[pool] ?? DEMO_TASK_POOL.general;
+    const key = DEMO_TASK_POOL[pool] ? pool : "general";
+    const i = used[key] ?? 0;
+    used[key] = i + 1;
+    return list[i % list.length];
+  };
+  people.forEach(({ row, leads }, i) => {
+    const count = 2 + (i % 2);
+    for (let k = 0; k < count; k++) {
+      const { days, status } = DEMO_SHAPES[(i * 2 + k) % DEMO_SHAPES.length];
+      // Half the time they wrote it themselves; otherwise the president or
+      // vice president handed it out at the meeting.
+      const by =
+        k === 0
+          ? row
+          : row.id === president.id
+            ? vicePresident
+            : (i + k) % 2 === 0
+              ? president
+              : vicePresident;
+      add(row, by, nextFrom(leads ?? "general"), days, status, k + i, leads);
+    }
+  });
+
+  return tasks.map((t) => ({ ...t, updatedAt: lastChanged(t, now) }));
 }
 
 /**
