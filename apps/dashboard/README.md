@@ -280,6 +280,7 @@ For now it lives only in the **FirstByte Slack Dev Sandbox** (`firstbyteslac-gtj
 
 ### What's where
 
+- `slack-tasks-app/icon/`: the app's logo, "Byte-bot" (the FirstByte byte as a little robot head). `firstbyte-tasks-icon.svg` is the source, and `firstbyte-tasks-icon.png` is a 1024×1024 export to upload as the app icon under Basic Information → Display Information. The manifest can't set the icon.
 - `slack-tasks-app/manifest.json`: the app's settings. It asks for two bot scopes, `chat:write` (send a message) and `im:write` (open a DM with someone). Nothing else. Its DM window is read-only (`features.app_home`: `messages_tab_enabled: true`, `messages_tab_read_only_enabled: true`): members can read the bot's DMs but can't type back, and the app has no scopes or endpoints for reading messages.
 - `src/lib/tasks/slack.ts`: `sendSlackDm(memberId, message)`, server-only. It opens a DM with `conversations.open`, then posts with `chat.postMessage`. It never throws. It resolves to `{ ok: true }` or `{ ok: false, error, retryable }`, so a caller can retry or mark a reminder "not delivered". Without a token it logs a line and sends nothing.
 - `src/lib/tasks/slack-messages.ts`: the DM texts from the mockup's Slack DMs screen (assigned, 2 days before, due today, overdue to the owner and to the creator, due date changed, reassigned away). The welcome DM is in `src/lib/tasks/slack-welcome.ts`.
