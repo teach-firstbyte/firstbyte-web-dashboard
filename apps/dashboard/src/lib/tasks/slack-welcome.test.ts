@@ -15,7 +15,7 @@ const MEMBER_TEXT = [
   "Hi Priya! I'm FirstByte Tasks, the e-board's task reminder bot.",
   "I'll DM you when a task is assigned to you or its due date changes, 2 days before it's due, on the due date at 9am, and if it's overdue.",
   `See and update your tasks in the dashboard: <${DASHBOARD_URL}|Open your tasks>`,
-  "You can't reply here. If anything looks wrong, ask the president.",
+  "You can't reply here.",
 ].join("\n");
 
 test("welcome, to a regular e-board member", () => {
@@ -41,7 +41,7 @@ test("welcome, to a super admin, with the club's summary setting", () => {
       "I'll DM you when a task is assigned to you or its due date changes, 2 days before it's due, on the due date at 9am, and if it's overdue.",
       "You'll also get the weekly summary, Mondays at 9:00 AM: what's overdue or due in the next 7 days, by person.",
       `See and update your tasks in the dashboard: <${DASHBOARD_URL}|Open your tasks>`,
-      "You can't reply here. If anything looks wrong, ask the president.",
+      "You can't reply here.",
     ].join("\n"),
   );
   // A changed setting shows as it is.
