@@ -1,7 +1,6 @@
 /**
  * The weekly task summary (#139): when it goes out, what it says, and its
- * Slack text. A DM to every super admin (the president, VP and website lead)
- * who is linked to Slack, once a week, at a day and hour a super admin picks
+ * Slack text. A DM to every super admin who is linked to Slack, once a week, at a day and hour a super admin picks
  * on Slack setup. Monday 9am Boston time unless someone changes it.
  *
  * Pure functions: no clock, no database, no Slack. The caller passes `now`.

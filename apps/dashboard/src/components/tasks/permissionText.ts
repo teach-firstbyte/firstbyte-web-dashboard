@@ -20,7 +20,9 @@ type PermissionTask = Pick<
   "ownerId" | "createdById" | "needsNewOwner" | "can"
 > & { owner: TaskPerson; createdBy: TaskPerson };
 
-const SUPER_ADMINS = "the president, VP and website lead";
+// Not "the president, VP and website lead": a super admin can promote
+// anyone else to super admin, so the list of names can grow.
+const SUPER_ADMINS = "super admins";
 
 /** Whether an account has a name to show, rather than "Unnamed member". */
 function hasName(person: TaskPerson): boolean {

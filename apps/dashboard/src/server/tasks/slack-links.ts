@@ -18,8 +18,7 @@ import { EBOARD_USER_WHERE } from "./select";
  * gets a boolean instead (owner.slackConnected, from server/tasks/select.ts).
  */
 
-const FORBIDDEN_MESSAGE =
-  "Only the president, VP and website lead can manage Slack links.";
+const FORBIDDEN_MESSAGE = "Only super admins can manage Slack links.";
 
 /** Throws FORBIDDEN unless the person is a super admin. */
 async function assertSlackAdmin(viewer: Viewer): Promise<void> {

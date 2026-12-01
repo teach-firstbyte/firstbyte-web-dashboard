@@ -51,8 +51,9 @@ export function isOfficerRole(role: string): boolean {
 }
 
 /**
- * The narrower tier inside {@link isOfficer}: president, vice president, and
- * website lead.
+ * The narrower tier inside {@link isOfficer}. The club starts it with the
+ * president, vice president and website lead, and any super admin can promote
+ * others to it (promotableRoles in accountPolicy.ts).
  *
  * Nothing distinguished SUPER_ADMIN from NORTHEASTERN_ADMIN before this -- both
  * were just "officer" -- so this is the first place the two diverge. It exists
