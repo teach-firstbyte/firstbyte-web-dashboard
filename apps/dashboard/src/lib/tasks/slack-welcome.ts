@@ -60,7 +60,7 @@ export function welcomeMessage(input: {
         ? `You'll also get the weekly summary, ${escapeSlackText(input.weeklySummary)}: what's overdue or due in the next 7 days, by person.`
         : null,
       `See and update your tasks in the dashboard: ${link(input.url, "Open your tasks")}`,
-      "You can't reply here. If anything looks wrong, ask the president.",
+      "You can't reply here.",
     ]
       .filter(Boolean)
       .join("\n"),
