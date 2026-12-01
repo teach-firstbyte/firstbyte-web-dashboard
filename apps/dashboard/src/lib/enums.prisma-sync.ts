@@ -17,6 +17,7 @@ import type {
   AccountStatus,
   AttendanceStatus,
   Role,
+  TaskStatus,
   TeamJoinPolicy,
   TeamMemberStatus,
 } from "@prisma/client";
@@ -24,6 +25,7 @@ import type {
   AccountStatusValue,
   AttendanceStatusValue,
   RoleValue,
+  TaskStatusValue,
   TeamJoinPolicyValue,
   TeamMemberStatusValue,
 } from "./enums";
@@ -53,3 +55,4 @@ export type TeamMemberStatusInSync = Assert<
 export type TeamJoinPolicyInSync = Assert<
   Exact<TeamJoinPolicyValue, TeamJoinPolicy>
 >;
+export type TaskStatusInSync = Assert<Exact<TaskStatusValue, TaskStatus>>;

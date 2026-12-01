@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:db": "vitest run --project db",
+    "slack:tasks:test-dm": "node --conditions=react-server --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --env-file-if-exists=.env.local scripts/tasks/send-test-dm.ts",
     "verify:no-prisma-client": "node scripts/assert-no-prisma-client-bundle.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
