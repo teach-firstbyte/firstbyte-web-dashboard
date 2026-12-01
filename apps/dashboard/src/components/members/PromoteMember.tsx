@@ -32,7 +32,7 @@ const PROMOTION_COPY: Record<
     name: "super admin",
     withArticle: "a super admin",
     access:
-      "They can do everything an officer can, and also delete officers' accounts, manage invite-only teams and promote other people.",
+      "They can do everything an officer can, and also delete officers' accounts, manage invite-only teams, edit or delete any e-board task, link Slack accounts and promote other people.",
   },
 };
 
