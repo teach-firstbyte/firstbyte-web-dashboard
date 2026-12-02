@@ -37,6 +37,48 @@ export const createTaskSchema = z.object({
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
+/** Which group option the people were picked from. See lib/tasks/groups.ts. */
+const groupSource = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("all-eboard") }),
+  z.object({ kind: z.literal("all-leads") }),
+  z.object({ kind: z.literal("team"), teamId: idParam }),
+]);
+
+/**
+ * One task for several people: each owner gets their own copy, and the copies
+ * share a group. One owner makes an ordinary task.
+ *
+ * - `teamId`: a team for every copy, null for none, or "own" (the default)
+ *   for each copy to take its owner's team, as a single task does.
+ * - `source`: the option the people were picked from ("Events leads"). Only
+ *   a hint for the group's label, which the server works out from the people.
+ */
+export const createTaskGroupSchema = z.object({
+  title,
+  ownerIds: z
+    .array(idParam, { error: "ownerIds must be a list of ids" })
+    .min(1, "Pick at least one owner")
+    .max(100, "That's more people than are on the e-board"),
+  dueDate: dateOnlyField,
+  status: taskStatus.default(TaskStatus.TODO),
+  teamId: z.union([z.literal("own"), idParam, z.null()]).default("own"),
+  meetingId: nullableIdParam,
+  notes,
+  source: groupSource.nullish(),
+});
+
+export type CreateTaskGroupInput = z.infer<typeof createTaskGroupSchema>;
+
+/**
+ * ?scope= on PATCH and DELETE /api/tasks/[id]: "one" (the default) for this
+ * task alone, "group" for every copy in its group.
+ */
+export const taskScopeSchema = z
+  .enum(["one", "group"], { error: 'scope must be "one" or "group"' })
+  .default("one");
+
+export type TaskScope = z.infer<typeof taskScopeSchema>;
+
 /**
  * Every field optional: a PATCH writes only what it is given. Which fields
  * the caller may send depends on who they are -- see canUpdateTaskFields.

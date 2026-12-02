@@ -65,6 +65,7 @@ export const taskRowArgs = Prisma.validator<Prisma.TaskDefaultArgs>()({
     createdById: true,
     teamId: true,
     meetingId: true,
+    groupId: true,
     createdAt: true,
     updatedAt: true,
     owner: {
@@ -82,6 +83,9 @@ export const taskRowArgs = Prisma.validator<Prisma.TaskDefaultArgs>()({
     createdBy: { select: person },
     team: { select: { id: true, name: true } },
     meeting: { select: { id: true, title: true, scheduledAt: true } },
+    // Set when the task was given to several people at once. The board counts
+    // the copies itself, from the tasks it already has.
+    group: { select: { id: true, label: true } },
     // The latest reminders that finished trying, sent or given up on, for
     // "Reminder not delivered". queries.ts turns them into a boolean.
     reminders: {

@@ -35,10 +35,24 @@ import {
 } from "@/lib/enums";
 import { formatIsoDate, formatShortDate } from "@/lib/format";
 import { formatDueLong, formatDueShort } from "@/lib/tasks/board";
-import { ownerTeamId } from "@/lib/tasks/owners";
+import {
+  groupLabel,
+  NO_PICKS,
+  teamForPicks,
+  type OwnerPicks,
+} from "@/lib/tasks/groups";
+import { ownerTeamId, type OwnerChoice } from "@/lib/tasks/owners";
 import { DUE_HELP, describeDue, parseDue } from "@/lib/tasks/parseDue";
-import { createTask, deleteTask, updateTask, type TaskInput } from "./api";
+import {
+  createTasks,
+  deleteTask,
+  updateTask,
+  type TaskInput,
+  type TaskScope,
+} from "./api";
 import { OwnerCombobox } from "./OwnerCombobox";
+import { OwnersPicker } from "./OwnersPicker";
+import { givenTo, GroupStatusList, type TaskGroupView } from "./TaskGroup";
 import { ReminderNotDelivered } from "./SlackFlags";
 import { taskStatusLabel } from "./TaskStatusControl";
 import { permissionNote } from "./permissionText";
@@ -57,9 +71,14 @@ type FormState = {
   /** What's typed in the due box: "fri", "12/4", "next week". */
   dueText: string;
   status: TaskStatusValue;
+  /** A team's id, "" for none, or "own" for each copy to take its owner's. */
   teamId: string;
   meetingId: string;
   notes: string;
+  /** New tasks only: everyone picked, each to get their own copy. */
+  picks: OwnerPicks;
+  /** The team was chosen by hand, so picking people no longer changes it. */
+  teamTouched: boolean;
 };
 
 const BLANK: FormState = {
@@ -72,7 +91,31 @@ const BLANK: FormState = {
   teamId: "",
   meetingId: "",
   notes: "",
+  picks: NO_PICKS,
+  teamTouched: false,
 };
+
+/**
+ * The team a new task gets from who's picked, until a team is chosen by hand:
+ * one person's own team, as before; a team's leads, that team; anyone else,
+ * each copy its owner's team.
+ */
+function teamFor(picks: OwnerPicks, owners: readonly OwnerChoice[]): string {
+  if (picks.people.length === 0) return "";
+  if (picks.people.length === 1) {
+    return String(ownerTeamId(picks.people[0]) ?? "");
+  }
+  return String(teamForPicks(picks, owners));
+}
+
+/** The fields "Apply to all" sends to the rest of a group. */
+const SHARED_KEYS: readonly (keyof TaskInput)[] = [
+  "title",
+  "dueDate",
+  "notes",
+  "teamId",
+  "meetingId",
+];
 
 /** "2026-12-04" -> "12/4/26", which parseDue reads back as that exact day. */
 function dueTextFor(iso: string): string {
@@ -92,6 +135,8 @@ function fromTask(t: BoardTask): FormState {
     teamId: t.teamId ? String(t.teamId) : "",
     meetingId: t.meetingId ? String(t.meetingId) : "",
     notes: t.notes ?? "",
+    picks: NO_PICKS,
+    teamTouched: true,
   };
 }
 
@@ -138,11 +183,14 @@ function changesFrom(task: BoardTask, next: TaskInput, canEdit: boolean) {
 export function TaskSheet({
   panel,
   options,
+  group,
   onOpenChange,
   onCloseAutoFocus,
 }: {
   panel: TaskPanel | null;
   options: TaskFormOptions;
+  /** The group the open task is a copy of, with everyone's copies. */
+  group?: TaskGroupView | null;
   onOpenChange: (open: boolean) => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
@@ -159,6 +207,18 @@ export function TaskSheet({
     <Sheet open={panel !== null} onOpenChange={onOpenChange}>
       <SheetContent
         onCloseAutoFocus={onCloseAutoFocus}
+        // Radix hears Escape before the owner pickers can stop it, so an
+        // Escape meant to close a picker's list would close the panel and
+        // lose the form. While a list is open, Escape is the list's.
+        onEscapeKeyDown={(event) => {
+          const target = event.target as HTMLElement | null;
+          if (
+            target?.getAttribute("role") === "combobox" &&
+            target.getAttribute("aria-expanded") === "true"
+          ) {
+            event.preventDefault();
+          }
+        }}
         // Opening a task is usually to read it. Radix would focus the title
         // field, which selects it and brings up a phone's keyboard, so focus
         // the panel itself. The New task form keeps focus on its title.
@@ -174,7 +234,7 @@ export function TaskSheet({
               <SheetTitle>{isNew ? "New task" : "Task"}</SheetTitle>
               <SheetDescription>
                 {isNew
-                  ? "The owner sees it on the board and their Home page."
+                  ? "Give it to one person, a team's leads or the whole e-board. Each person gets their own copy."
                   : task &&
                     `Created by ${personName(task.createdBy)} on ${formatDueShort(formatIsoDate(task.createdAt))}`}
               </SheetDescription>
@@ -185,6 +245,7 @@ export function TaskSheet({
               key={task ? `${task.id}-${String(task.updatedAt)}` : "new"}
               task={task}
               options={options}
+              group={task ? (group ?? null) : null}
               onDone={() => onOpenChange(false)}
             />
           </>
@@ -197,10 +258,12 @@ export function TaskSheet({
 function TaskForm({
   task,
   options,
+  group,
   onDone,
 }: {
   task: BoardTask | null;
   options: TaskFormOptions;
+  group: TaskGroupView | null;
   onDone: () => void;
 }) {
   const router = useRouter();
@@ -211,6 +274,10 @@ function TaskForm({
   );
   const [touched, setTouched] = React.useState(false);
   const [confirmingDelete, setConfirmingDelete] = React.useState(false);
+  // A save to a copy in a group that changes a shared field waits here for
+  // "All N" or "Just this one".
+  const [pendingChanges, setPendingChanges] =
+    React.useState<Partial<TaskInput> | null>(null);
 
   const isNew = task === null;
   const canEdit = isNew || task.can.edit;
@@ -222,11 +289,28 @@ function TaskForm({
 
   const titleError =
     touched && !form.title.trim() ? "Give the task a title." : null;
-  const ownerError =
-    touched && !form.ownerId
-      ? form.ownerText.trim()
-        ? "Pick someone from the list."
-        : "Pick an owner."
+  const ownerError = !touched
+    ? null
+    : isNew
+      ? form.picks.people.length === 0
+        ? "Pick a person, a team or All e-board."
+        : null
+      : !form.ownerId
+        ? form.ownerText.trim()
+          ? "Pick someone from the list."
+          : "Pick an owner."
+        : null;
+  const picked = form.picks.people;
+  const pickedLabel =
+    picked.length > 1
+      ? groupLabel(picked, options.owners, options.teams, form.picks.source)
+      : null;
+  const ownerHint =
+    picked.length > 1
+      ? `${givenTo({ label: pickedLabel!, total: picked.length })} each get their own copy.`.replace(
+          /^./,
+          (c) => c.toUpperCase(),
+        )
       : null;
   const dueError =
     touched && !form.dueDate
@@ -254,39 +338,76 @@ function TaskForm({
   const meetingLabel = (m: { title: string; scheduledAt: Date | string }) =>
     `${m.title}, ${formatShortDate(m.scheduledAt)}`;
 
+  const hasOwner = isNew ? picked.length > 0 : !!form.ownerId;
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setTouched(true);
-    if (canEdit && (!form.title.trim() || !form.ownerId || !form.dueDate))
-      return;
+    if (canEdit && (!form.title.trim() || !hasOwner || !form.dueDate)) return;
 
-    save.run(async () => {
-      const input = toInput(form);
-      if (isNew) {
-        await createTask(input);
+    if (isNew) {
+      save.run(async () => {
+        const title = form.title.trim();
+        const count = await createTasks({
+          title,
+          ownerIds: picked.map((p) => p.id),
+          dueDate: form.dueDate,
+          status: form.status,
+          teamId:
+            form.teamId === "own"
+              ? "own"
+              : form.teamId
+                ? Number(form.teamId)
+                : null,
+          meetingId: form.meetingId ? Number(form.meetingId) : null,
+          notes: form.notes.trim() || null,
+          source: form.picks.source,
+        });
         router.refresh();
         onDone();
-        toast(`Added “${input.title}”`);
-        return;
-      }
-      const changes = changesFrom(task, input, task.can.edit);
-      if (Object.keys(changes).length === 0) {
-        onDone();
-        return;
-      }
-      await updateTask(task.id, changes);
-      router.refresh();
+        toast(
+          count > 1 && pickedLabel
+            ? `Added “${title}” for ${givenTo({ label: pickedLabel, total: count })}`
+            : `Added “${title}”`,
+        );
+      });
+      return;
+    }
+
+    const changes = changesFrom(task, toInput(form), task.can.edit);
+    if (Object.keys(changes).length === 0) {
       onDone();
-      toast("Changes saved");
-    });
+      return;
+    }
+    // A shared field on a copy in a group: ask whether it's for everyone.
+    if (group && task.can.edit && SHARED_KEYS.some((k) => k in changes)) {
+      setPendingChanges(changes);
+      return;
+    }
+    saveChanges(changes, "one");
   };
 
-  const confirmDelete = () =>
-    remove.run(async () => {
-      await deleteTask(task!.id);
+  const saveChanges = (changes: Partial<TaskInput>, scope: TaskScope) =>
+    save.run(async () => {
+      await updateTask(task!.id, changes, scope);
       router.refresh();
       onDone();
-      toast(`Deleted “${task!.title}”`);
+      toast(
+        scope === "group" && group
+          ? `Saved to all ${group.total} copies`
+          : "Changes saved",
+      );
+    });
+
+  const confirmDelete = (scope: TaskScope) =>
+    remove.run(async () => {
+      await deleteTask(task!.id, scope);
+      router.refresh();
+      onDone();
+      toast(
+        scope === "group" && group
+          ? `Deleted “${task!.title}” for all ${group.total}`
+          : `Deleted “${task!.title}”`,
+      );
     });
 
   const readOnly = (value: React.ReactNode) => (
@@ -322,7 +443,26 @@ function TaskForm({
           <div className="grid grid-cols-[minmax(0,1fr)] gap-5 sm:grid-cols-2 sm:gap-3">
             <Field data-invalid={!!ownerError || undefined}>
               <FieldLabel htmlFor="task-owner">Owner</FieldLabel>
-              {canEdit ? (
+              {isNew ? (
+                <OwnersPicker
+                  id="task-owner"
+                  owners={options.owners}
+                  teams={options.teams}
+                  picks={form.picks}
+                  onPicksChange={(picks) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      picks,
+                      teamId: prev.teamTouched
+                        ? prev.teamId
+                        : teamFor(picks, options.owners),
+                    }))
+                  }
+                  placeholder="Name, team or role, like events"
+                  aria-invalid={!!ownerError}
+                  aria-describedby="task-owner-hint"
+                />
+              ) : canEdit ? (
                 <OwnerCombobox
                   id="task-owner"
                   owners={options.owners}
@@ -347,7 +487,15 @@ function TaskForm({
               ) : (
                 readOnly(task && personName(task.owner))
               )}
-              {ownerError && <FieldError>{ownerError}</FieldError>}
+              {ownerError ? (
+                <FieldError>{ownerError}</FieldError>
+              ) : (
+                ownerHint && (
+                  <FieldDescription id="task-owner-hint">
+                    {ownerHint}
+                  </FieldDescription>
+                )
+              )}
             </Field>
 
             <Field data-invalid={!!dueError || undefined}>
@@ -417,8 +565,19 @@ function TaskForm({
                   id="task-team"
                   data-full
                   value={form.teamId}
-                  onChange={(e) => set("teamId", e.target.value)}
+                  onChange={(e) =>
+                    setForm((prev) => ({
+                      ...prev,
+                      teamId: e.target.value,
+                      teamTouched: true,
+                    }))
+                  }
                 >
+                  {(picked.length > 1 || form.teamId === "own") && (
+                    <NativeSelectOption value="own">
+                      Each person&apos;s own team
+                    </NativeSelectOption>
+                  )}
                   <NativeSelectOption value="">No team</NativeSelectOption>
                   {teamOptions.map((t) => (
                     <NativeSelectOption key={t.id} value={t.id}>
@@ -479,6 +638,17 @@ function TaskForm({
             )}
           </Field>
 
+          {group && task && (
+            <Field>
+              <FieldLabel>
+                Shared with{" "}
+                {givenTo({ label: group.label, total: group.total })} ·{" "}
+                {group.done} of {group.total} done
+              </FieldLabel>
+              <GroupStatusList group={group} currentId={task.id} />
+            </Field>
+          )}
+
           <ReminderNotDelivered undelivered={task?.reminderUndelivered} />
 
           {save.error && (
@@ -488,25 +658,87 @@ function TaskForm({
       </SheetBody>
 
       <SheetFooter className="flex-wrap items-center p-5">
-        {confirmingDelete && task ? (
+        {pendingChanges && task && group ? (
           <div className="flex w-full flex-col gap-3" role="alert">
             <p className="text-sm">
-              <b className="font-semibold">Delete “{task.title}”?</b> It&apos;s
-              removed for everyone and its reminders stop. This can&apos;t be
-              undone.
+              <b className="font-semibold">
+                Save to all {group.total} copies, or just this one?
+              </b>{" "}
+              Everyone keeps their own status.
+            </p>
+            {save.error && (
+              <p className="text-sm text-destructive">{save.error}</p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                pending={save.pending}
+                pendingLabel="Saving…"
+                onClick={() => saveChanges(pendingChanges, "group")}
+                autoFocus
+              >
+                All {group.total}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={save.pending}
+                onClick={() => saveChanges(pendingChanges, "one")}
+              >
+                Just this one
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={save.pending}
+                onClick={() => setPendingChanges(null)}
+              >
+                Back
+              </Button>
+            </div>
+          </div>
+        ) : confirmingDelete && task ? (
+          <div className="flex w-full flex-col gap-3" role="alert">
+            <p className="text-sm">
+              {group ? (
+                <>
+                  <b className="font-semibold">Delete “{task.title}”?</b>{" "}
+                  {group.total} people have a copy. Delete all of them, or just
+                  {` ${personName(task.owner)}`}&apos;s? Reminders stop for any
+                  deleted. This can&apos;t be undone.
+                </>
+              ) : (
+                <>
+                  <b className="font-semibold">Delete “{task.title}”?</b>{" "}
+                  It&apos;s removed for everyone and its reminders stop. This
+                  can&apos;t be undone.
+                </>
+              )}
             </p>
             {remove.error && (
               <p className="text-sm text-destructive">{remove.error}</p>
             )}
             <div className="flex flex-wrap gap-2">
+              {group && (
+                <Button
+                  type="button"
+                  variant="destructive"
+                  pending={remove.pending}
+                  pendingLabel="Deleting…"
+                  onClick={() => confirmDelete("group")}
+                >
+                  Delete all {group.total}
+                </Button>
+              )}
               <Button
                 type="button"
-                variant="destructive"
-                pending={remove.pending}
+                variant={group ? "outline" : "destructive"}
+                pending={!group && remove.pending}
                 pendingLabel="Deleting…"
-                onClick={confirmDelete}
+                disabled={!!group && remove.pending}
+                onClick={() => confirmDelete("one")}
               >
-                Delete task
+                {group ? "Just this one" : "Delete task"}
               </Button>
               <Button
                 type="button"

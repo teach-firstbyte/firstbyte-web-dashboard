@@ -257,8 +257,17 @@ describe("nothing is deleted", () => {
     assert.doesNotMatch(body, /prisma\.task\b/);
   });
 
-  test("no code deletes tasks except a person deleting one task", () => {
+  test("no code deletes tasks except a person deleting them", () => {
     const mutations = read("../../server/tasks/mutations.ts");
-    assert.doesNotMatch(mutations, /task\.deleteMany/);
+    // The one bulk delete is deleteTask's "Delete all N" for a group's
+    // copies: only the ids it has just checked with canDeleteTask.
+    assert.equal(mutations.match(/task\.deleteMany/g)?.length ?? 0, 1);
+    const start = mutations.indexOf("export async function deleteTask");
+    const body = mutations.slice(start, mutations.indexOf("\n}\n", start));
+    assert.match(body, /targets\.every\(\(t\) => canDeleteTask\(actor, t\)\)/);
+    assert.match(
+      body,
+      /tx\.task\.deleteMany\(\{ where: \{ id: \{ in: ids \} \} \}\)/,
+    );
   });
 });

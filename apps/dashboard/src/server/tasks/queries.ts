@@ -1,4 +1,4 @@
-import { TaskStatus, type Prisma } from "@prisma/client";
+import { TaskStatus, TeamJoinPolicy, type Prisma } from "@prisma/client";
 import { prisma } from "@/server/db";
 import { ServiceError } from "@/server/errors";
 import { toDateOnly } from "@/server/validation";
@@ -196,4 +196,17 @@ export async function listTaskOwnerOptions(
     ...toTaskOwnerOption(person),
     leads: teamMemberships.map((m) => m.team),
   }));
+}
+
+/**
+ * The teams a task can be labelled with, by name: active ordinary teams. The
+ * e-board team itself isn't one, since every task is e-board work. The
+ * pickers also offer each one's leads as a group ("Events leads").
+ */
+export async function listTaskTeams(): Promise<{ id: number; name: string }[]> {
+  return prisma.team.findMany({
+    where: { isActive: true, joinPolicy: TeamJoinPolicy.OPEN },
+    select: { id: true, name: true },
+    orderBy: { name: "asc" },
+  });
 }

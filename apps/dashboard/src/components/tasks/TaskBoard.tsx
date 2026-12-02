@@ -27,6 +27,7 @@ import {
   type BoardSettings,
   type KanbanFilters,
 } from "@/lib/tasks/board";
+import { groupProgress } from "@/lib/tasks/groups";
 import { cn } from "@/lib/utils";
 import { updateTask } from "./api";
 import { NotConnectedToSlack } from "./SlackFlags";
@@ -96,6 +97,15 @@ export function TaskBoard({
           : t,
       ),
   );
+
+  // Each group's copies, for "Events leads · 5 of 8 done". From every task,
+  // whatever the filters show, so the count is always the whole group.
+  const taskGroups = React.useMemo(
+    () => groupProgress(shownTasks),
+    [shownTasks],
+  );
+  const groupOf = (task: BoardTask) =>
+    task.group ? taskGroups.get(task.group.id) : undefined;
 
   const updateFilters = (next: Partial<BoardSettings>) => {
     const merged = { ...filters, ...next };
@@ -324,6 +334,7 @@ export function TaskBoard({
           today={today}
           viewerId={viewerId}
           filters={kanbanFilters}
+          groupOf={groupOf}
           isPending={statusSave.isPendingKey}
           onStatusChange={changeStatus}
           onOpen={openTask}
@@ -345,6 +356,7 @@ export function TaskBoard({
                       today={today}
                       showOwner={group.kind !== "owner"}
                       showTeam={group.kind !== "team"}
+                      group={groupOf(task)}
                       statusPending={statusSave.isPendingKey(task.id)}
                       onStatusChange={changeStatus}
                       onOpen={openTask}
@@ -372,6 +384,7 @@ export function TaskBoard({
       <TaskSheet
         panel={sheetPanel}
         options={{ owners, teams, meetings }}
+        group={sheetPanel?.kind === "task" ? groupOf(sheetPanel.task) : null}
         onOpenChange={(open) => !open && setPanel(null)}
         onCloseAutoFocus={(event) => {
           const el = origin.current;

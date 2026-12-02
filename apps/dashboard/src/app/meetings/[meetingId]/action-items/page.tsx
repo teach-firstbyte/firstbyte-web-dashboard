@@ -7,7 +7,11 @@ import { getViewMode } from "@/lib/auth/viewMode";
 import { formatShortDate, formatTime } from "@/lib/format";
 import { hasActionItems } from "@/lib/meetings";
 import { findMeetingHeader } from "@/server/meetings/queries";
-import { listTaskOwnerOptions, listTasks } from "@/server/tasks/queries";
+import {
+  listTaskOwnerOptions,
+  listTaskTeams,
+  listTasks,
+} from "@/server/tasks/queries";
 import { parseId } from "@/server/validation";
 
 /**
@@ -55,8 +59,9 @@ export default async function MeetingActionItemsPage({
     );
   }
 
-  const [owners, tasks] = await Promise.all([
+  const [owners, teams, tasks] = await Promise.all([
     listTaskOwnerOptions(user),
+    listTaskTeams(),
     listTasks(user, { meetingId: meeting.id, includeDone: true }),
   ]);
 
@@ -75,6 +80,7 @@ export default async function MeetingActionItemsPage({
         description={description}
         back={back}
         owners={owners}
+        teams={teams}
         // In the order they were added, the way the room said them.
         initialItems={tasks
           .sort((a, b) => a.id - b.id)
@@ -83,6 +89,7 @@ export default async function MeetingActionItemsPage({
             title: t.title,
             dueDate: t.dueDate,
             owner: t.owner,
+            group: t.group,
             can: { delete: t.can.delete },
           }))}
       />

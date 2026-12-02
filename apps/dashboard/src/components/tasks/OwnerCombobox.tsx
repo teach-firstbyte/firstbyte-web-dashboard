@@ -119,8 +119,12 @@ export const OwnerCombobox = React.forwardRef<
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    // Only the parent's own handler can take a key away. One prevented
+    // already (the panel around this keeping an Escape for the list) still
+    // reaches the switch below.
+    const preventedBefore = e.defaultPrevented;
     onKeyDown?.(e);
-    if (e.defaultPrevented) return;
+    if (!preventedBefore && e.defaultPrevented) return;
 
     switch (e.key) {
       case "ArrowDown":

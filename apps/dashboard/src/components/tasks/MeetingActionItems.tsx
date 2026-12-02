@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { ALargeSmall } from "lucide-react";
+import { ALargeSmall, UsersIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { PersonAvatar } from "@/components/common/PersonAvatar";
@@ -18,14 +18,17 @@ import {
   parseDue,
 } from "@/lib/tasks/parseDue";
 import {
-  matchOwners,
-  ownerName,
-  ownerRole,
-  ownerTeamId,
-  type OwnerChoice,
-} from "@/lib/tasks/owners";
+  groupLabel,
+  NO_PICKS,
+  teamForPicks,
+  type GroupSource,
+  type GroupTeam,
+  type OwnerPicks,
+} from "@/lib/tasks/groups";
+import { ownerName, ownerRole, ownerTeamId } from "@/lib/tasks/owners";
+import type { OwnerChoice } from "@/lib/tasks/owners";
 import { cn } from "@/lib/utils";
-import { OwnerCombobox } from "./OwnerCombobox";
+import { OwnersPicker } from "./OwnersPicker";
 
 /** The parts of a TaskView this list shows. */
 export type ActionItem = {
@@ -33,8 +36,50 @@ export type ActionItem = {
   title: string;
   dueDate: string;
   owner: { id: number; name: string | null; preferredName: string | null };
+  group: { id: number; label: string } | null;
   can: { delete: boolean };
 };
+
+/**
+ * One line of the list: a task, or every copy of one given to several people
+ * at once ("Events leads"), which reads as the one item the room said.
+ */
+type ItemRow = {
+  key: string;
+  title: string;
+  dueDate: string;
+  label: string | null;
+  items: ActionItem[];
+};
+
+function toRows(items: readonly ActionItem[]): ItemRow[] {
+  const rows: ItemRow[] = [];
+  const byGroup = new Map<number, ItemRow>();
+  for (const item of items) {
+    const existing = item.group ? byGroup.get(item.group.id) : undefined;
+    if (existing) {
+      existing.items.push(item);
+      continue;
+    }
+    const row: ItemRow = {
+      key: item.group ? `g${item.group.id}` : `t${item.id}`,
+      title: item.title,
+      dueDate: item.dueDate,
+      label: item.group?.label ?? null,
+      items: [item],
+    };
+    rows.push(row);
+    if (item.group) byGroup.set(item.group.id, row);
+  }
+  return rows;
+}
+
+/** "Jane Doe, John Roe", or "12 people". */
+function names(items: readonly ActionItem[]): string {
+  return items.length > 3
+    ? `${items.length} people`
+    : items.map((i) => ownerName(i.owner)).join(", ");
+}
 
 type Errors = Partial<Record<"title" | "owner" | "due" | "form", string>>;
 
@@ -61,23 +106,26 @@ export function MeetingActionItems({
   description,
   back,
   owners,
+  teams,
   initialItems,
 }: {
   meeting: { id: number; title: string };
   description: string;
   back: React.ReactNode;
   owners: OwnerChoice[];
+  /** For the picker's team options ("Events leads"). */
+  teams: GroupTeam[];
   initialItems: ActionItem[];
 }) {
   const [items, setItems] = React.useState(initialItems);
-  const [freshId, setFreshId] = React.useState<number | null>(null);
-  const [removing, setRemoving] = React.useState<ReadonlySet<number>>(
+  const rows = React.useMemo(() => toRows(items), [items]);
+  const [freshKey, setFreshKey] = React.useState<string | null>(null);
+  const [removing, setRemoving] = React.useState<ReadonlySet<string>>(
     () => new Set(),
   );
 
   const [title, setTitle] = React.useState("");
-  const [ownerText, setOwnerText] = React.useState("");
-  const [ownerId, setOwnerId] = React.useState<number | null>(null);
+  const [picks, setPicks] = React.useState<OwnerPicks>(NO_PICKS);
   const [dueText, setDueText] = React.useState("");
   const [errors, setErrors] = React.useState<Errors>({});
   const [saving, setSaving] = React.useState(false);
@@ -108,7 +156,12 @@ export function MeetingActionItems({
   const id = React.useId();
   const fieldId = (f: string) => `${id}-${f}`;
 
-  const picked = owners.find((o) => o.id === ownerId) ?? null;
+  const pickedHint =
+    picks.people.length === 1
+      ? ownerRole(picks.people[0])
+      : picks.people.length > 1
+        ? `${groupLabel(picks.people, owners, teams, picks.source)} · each gets their own`
+        : "";
   // Read once per render, so the hint and the save agree on "today".
   const today = bostonToday();
   const due = parseDue(dueText, today);
@@ -120,20 +173,21 @@ export function MeetingActionItems({
 
   const reset = () => {
     setTitle("");
-    setOwnerText("");
-    setOwnerId(null);
+    setPicks(NO_PICKS);
     setDueText("");
     setErrors({});
     titleRef.current?.focus();
   };
 
+  /** One copy per owner, sharing a group when there's more than one. */
   const create = async (body: {
     title: string;
-    ownerId: number;
+    ownerIds: number[];
     dueDate: string;
-    teamId: number | null;
-  }): Promise<ActionItem> => {
-    const res = await fetch(withBasePath("/api/tasks"), {
+    teamId: number | null | "own";
+    source: GroupSource | null;
+  }): Promise<ActionItem[]> => {
+    const res = await fetch(withBasePath("/api/tasks/group"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ ...body, meetingId: meeting.id }),
@@ -143,19 +197,20 @@ export function MeetingActionItems({
         await errorMessage(res, "That item couldn't be saved. Try again."),
       );
     }
-    return (await res.json()) as ActionItem;
+    return (await res.json()) as ActionItem[];
   };
 
-  const added = (item: ActionItem) => {
-    setItems((list) => [...list, item]);
-    setFreshId(item.id);
+  const added = (created: ActionItem[]) => {
+    if (created.length === 0) return;
+    setItems((list) => [...list, ...created]);
+    setFreshKey(toRows(created)[0].key);
   };
 
   /**
-   * Enter, from any field. `ownerNow` is the owner the combobox just picked,
+   * Enter, from any field. `picksNow` is who the picker has just added,
    * which this render's state doesn't know about yet.
    */
-  const advance = async (ownerNow?: OwnerChoice | null) => {
+  const advance = async (picksNow?: OwnerPicks) => {
     if (savingRef.current) return;
 
     const t = title.trim();
@@ -165,22 +220,11 @@ export function MeetingActionItems({
       return;
     }
 
-    let owner = ownerNow ?? picked;
-    if (!owner) {
-      const text = ownerText.trim();
-      const found = text ? matchOwners(text, owners) : [];
-      if (found.length === 1) owner = found[0];
-      else {
-        setErrors({
-          owner: !text
-            ? undefined
-            : found.length === 0
-              ? `No one on the e-board matches “${text}”.`
-              : `More than one person matches “${text}”. Pick one from the list.`,
-        });
-        ownerRef.current?.focus();
-        return;
-      }
+    const who = picksNow ?? picks;
+    if (who.people.length === 0) {
+      setErrors({ owner: undefined });
+      ownerRef.current?.focus();
+      return;
     }
 
     if (!due) {
@@ -197,16 +241,22 @@ export function MeetingActionItems({
     setSaving(true);
     setErrors({});
     try {
-      const item = await create({
+      const team = teamForPicks(who, owners);
+      const created = await create({
         title: t,
-        ownerId: owner.id,
+        ownerIds: who.people.map((p) => p.id),
         dueDate: due,
-        teamId: ownerTeamId(owner),
+        teamId: who.people.length === 1 ? ownerTeamId(who.people[0]) : team,
+        source: who.source,
       });
-      added(item);
+      added(created);
       reset();
-      toast(`Added “${item.title}”`, {
-        description: `${ownerName(owner)} · due ${describeDue(due, today)}`,
+      toast(`Added “${t}”`, {
+        description: `${
+          created.length > 1
+            ? (created[0].group?.label ?? `${created.length} people`)
+            : ownerName(who.people[0])
+        } · due ${describeDue(due, today)}`,
       });
     } catch (e) {
       setErrors({
@@ -227,11 +277,14 @@ export function MeetingActionItems({
     void advance();
   };
 
-  const remove = async (item: ActionItem) => {
-    if (removing.has(item.id)) return;
-    setRemoving((s) => new Set(s).add(item.id));
+  /** Removes a line: a task, or every copy of a group's. */
+  const remove = async (row: ItemRow) => {
+    if (removing.has(row.key)) return;
+    setRemoving((s) => new Set(s).add(row.key));
+    const first = row.items[0];
+    const group = row.items.length > 1 ? "?scope=group" : "";
     try {
-      const res = await fetch(withBasePath(`/api/tasks/${item.id}`), {
+      const res = await fetch(withBasePath(`/api/tasks/${first.id}${group}`), {
         method: "DELETE",
       });
       if (!res.ok && res.status !== 404) {
@@ -239,19 +292,27 @@ export function MeetingActionItems({
           await errorMessage(res, "That item couldn't be removed."),
         );
       }
-      setItems((list) => list.filter((i) => i.id !== item.id));
+      const gone = new Set(row.items.map((i) => i.id));
+      setItems((list) => list.filter((i) => !gone.has(i.id)));
       // The button that had focus is gone. Back to typing.
       titleRef.current?.focus();
-      toast(`Removed “${item.title}”`, {
+      toast(`Removed “${row.title}”`, {
         action: {
           label: "Undo",
           onClick: () => {
-            const owner = owners.find((o) => o.id === item.owner.id);
+            const people = row.items
+              .map((i) => owners.find((o) => o.id === i.owner.id))
+              .filter((o): o is OwnerChoice => o !== undefined);
+            const again: OwnerPicks = { people, source: null };
             create({
-              title: item.title,
-              ownerId: item.owner.id,
-              dueDate: item.dueDate,
-              teamId: owner ? ownerTeamId(owner) : null,
+              title: row.title,
+              ownerIds: row.items.map((i) => i.owner.id),
+              dueDate: row.dueDate,
+              teamId:
+                people.length === 1
+                  ? ownerTeamId(people[0])
+                  : teamForPicks(again, owners),
+              source: null,
             })
               .then(added)
               .catch((err: Error) => toast.error(err.message));
@@ -265,7 +326,7 @@ export function MeetingActionItems({
     } finally {
       setRemoving((s) => {
         const next = new Set(s);
-        next.delete(item.id);
+        next.delete(row.key);
         return next;
       });
     }
@@ -308,15 +369,15 @@ export function MeetingActionItems({
       <Section
         title="Action items from this meeting"
         action={
-          items.length > 0 ? (
+          rows.length > 0 ? (
             <span className="text-xs text-muted-foreground tabular-nums">
-              {items.length} added
+              {rows.length} added
             </span>
           ) : undefined
         }
         className={cn(big && "gap-5 [&>div>h2]:text-xl")}
       >
-        {items.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState title="No action items yet">
             Type the first one below as it comes up.
           </EmptyState>
@@ -325,38 +386,63 @@ export function MeetingActionItems({
             className={cn("divide-y", big ? "text-[22px]" : "text-[15px]")}
             aria-label="Added action items"
           >
-            {items.map((item) => (
+            {rows.map((line) => (
               <li
-                key={item.id}
+                key={line.key}
                 className={cn(
                   row,
                   "items-center py-2",
-                  item.id === freshId &&
+                  line.key === freshKey &&
                     "animate-in duration-500 fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none",
                 )}
               >
                 <span className="min-w-0 font-medium break-words">
-                  {item.title}
+                  {line.title}
                 </span>
-                <span className="flex min-w-0 items-center gap-2">
-                  <PersonAvatar
-                    name={ownerName(item.owner)}
-                    size={big ? "default" : "sm"}
-                  />
-                  <span className="truncate">{ownerName(item.owner)}</span>
-                </span>
+                {line.items.length > 1 ? (
+                  <span
+                    className="flex min-w-0 items-center gap-2"
+                    title={line.items.map((i) => ownerName(i.owner)).join(", ")}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        "grid shrink-0 place-items-center rounded-full bg-primary/12 text-primary",
+                        big ? "size-9" : "size-7",
+                      )}
+                    >
+                      <UsersIcon className={big ? "size-4" : "size-3.5"} />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block truncate">{line.label}</span>
+                      <span className="block truncate text-[0.8em] text-muted-foreground">
+                        {names(line.items)}
+                      </span>
+                    </span>
+                  </span>
+                ) : (
+                  <span className="flex min-w-0 items-center gap-2">
+                    <PersonAvatar
+                      name={ownerName(line.items[0].owner)}
+                      size={big ? "default" : "sm"}
+                    />
+                    <span className="truncate">
+                      {ownerName(line.items[0].owner)}
+                    </span>
+                  </span>
+                )}
                 <span className="text-[0.9em] text-muted-foreground">
-                  {describeDue(item.dueDate, today)}
+                  {describeDue(line.dueDate, today)}
                 </span>
-                {item.can.delete ? (
+                {line.items.every((i) => i.can.delete) ? (
                   <Button
                     type="button"
                     variant="ghost"
                     size={big ? "default" : "sm"}
                     className="justify-self-start md:justify-self-end"
-                    disabled={removing.has(item.id)}
-                    onClick={() => void remove(item)}
-                    aria-label={`Remove “${item.title}”`}
+                    disabled={removing.has(line.key)}
+                    onClick={() => void remove(line)}
+                    aria-label={`Remove “${line.title}”`}
                   >
                     Remove
                   </Button>
@@ -416,26 +502,27 @@ export function MeetingActionItems({
             <label htmlFor={fieldId("owner")} className="sr-only">
               Owner
             </label>
-            <OwnerCombobox
+            <OwnersPicker
               ref={ownerRef}
               id={fieldId("owner")}
               owners={owners}
-              value={ownerId}
-              onValueChange={(o) => {
-                setOwnerId(o?.id ?? null);
+              teams={teams}
+              picks={picks}
+              onPicksChange={(next) => {
+                setPicks(next);
                 clearError("owner");
               }}
-              inputValue={ownerText}
-              onInputValueChange={(text) => {
-                setOwnerText(text);
-                clearError("owner");
-              }}
-              onEnter={(o) => void advance(o)}
-              placeholder="Owner"
+              onEnter={(next) => void advance(next)}
+              placeholder="Owner or team"
               readOnly={saving}
               aria-invalid={errors.owner ? true : undefined}
               aria-describedby={fieldId("owner-hint")}
-              className={field}
+              className={cn(
+                big
+                  ? "min-h-14 rounded-xl px-2 text-[22px] md:text-[22px]"
+                  : "min-h-11 rounded-lg px-1.5 text-base md:text-base",
+              )}
+              chipSize={big ? "default" : "sm"}
               listClassName={big ? "text-lg" : undefined}
             />
             <span
@@ -443,7 +530,7 @@ export function MeetingActionItems({
               className={hint(errors.owner ? "bad" : "muted")}
               aria-live="polite"
             >
-              {errors.owner ?? (picked ? ownerRole(picked) : "")}
+              {errors.owner ?? pickedHint}
             </span>
           </div>
 
@@ -504,7 +591,8 @@ export function MeetingActionItems({
             <Kbd>Enter</Kbd>. Then start the next one.
           </span>
           <span>
-            Names match first names, last names or roles, like “events”.
+            Names match first names, last names, roles or teams: “events” offers
+            the Events leads.
           </span>
         </div>
       </Section>

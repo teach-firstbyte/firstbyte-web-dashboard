@@ -1,5 +1,6 @@
 import { withBasePath } from "@/lib/paths";
 import type { TaskStatusValue } from "@/lib/enums";
+import type { GroupSource } from "@/lib/tasks/groups";
 
 // The board's calls to /api/tasks. Each throws an Error carrying the server's
 // own sentence (the API answers 400/403 with { error }), so a refusal reads
@@ -15,6 +16,23 @@ export type TaskInput = {
   meetingId: number | null;
   notes: string | null;
 };
+
+/**
+ * The body POST /api/tasks/group takes: one task for each owner, sharing a
+ * group when there's more than one. `teamId` "own" gives each copy its
+ * owner's team.
+ */
+export type TaskGroupInput = Omit<TaskInput, "ownerId" | "teamId"> & {
+  ownerIds: number[];
+  teamId: number | null | "own";
+  source: GroupSource | null;
+};
+
+/** "group" sends an edit or delete to every copy in the task's group. */
+export type TaskScope = "one" | "group";
+
+const scoped = (path: string, scope: TaskScope) =>
+  scope === "group" ? `${path}?scope=group` : path;
 
 async function send(
   path: string,
@@ -32,22 +50,48 @@ async function send(
     const data = await res.json().catch(() => null);
     throw new Error(data?.error ?? fallback);
   }
+  return res;
 }
 
 export function createTask(input: TaskInput) {
   return send("/api/tasks", "POST", input, "That task could not be added.");
 }
 
-/** A partial update. The owner may send `status` alone. */
-export function updateTask(id: number, changes: Partial<TaskInput>) {
-  return send(`/api/tasks/${id}`, "PATCH", changes, "That change didn't save.");
+/** One copy per owner. Answers with how many tasks were added. */
+export async function createTasks(input: TaskGroupInput): Promise<number> {
+  const res = await send(
+    "/api/tasks/group",
+    "POST",
+    input,
+    input.ownerIds.length > 1
+      ? "Those tasks could not be added."
+      : "That task could not be added.",
+  );
+  const tasks = (await res.json().catch(() => [])) as unknown[];
+  return tasks.length;
 }
 
-export function deleteTask(id: number) {
+/** A partial update. The owner may send `status` alone. */
+export function updateTask(
+  id: number,
+  changes: Partial<TaskInput>,
+  scope: TaskScope = "one",
+) {
   return send(
-    `/api/tasks/${id}`,
+    scoped(`/api/tasks/${id}`, scope),
+    "PATCH",
+    changes,
+    "That change didn't save.",
+  );
+}
+
+export function deleteTask(id: number, scope: TaskScope = "one") {
+  return send(
+    scoped(`/api/tasks/${id}`, scope),
     "DELETE",
     undefined,
-    "That task could not be deleted.",
+    scope === "group"
+      ? "Those tasks could not be deleted."
+      : "That task could not be deleted.",
   );
 }
