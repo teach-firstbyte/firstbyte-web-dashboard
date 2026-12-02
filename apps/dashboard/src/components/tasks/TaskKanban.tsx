@@ -21,6 +21,7 @@ import {
 import { cn } from "@/lib/utils";
 import { ReminderNotDelivered } from "./SlackFlags";
 import { meetingDay } from "./TaskRow";
+import { GroupChip, type TaskGroupView } from "./TaskGroup";
 import {
   TaskStatusControl,
   TaskStatusPill,
@@ -60,6 +61,7 @@ export function TaskKanban({
   today,
   viewerId,
   filters,
+  groupOf,
   isPending,
   onStatusChange,
   onOpen,
@@ -68,6 +70,8 @@ export function TaskKanban({
   today: string;
   viewerId: number;
   filters: KanbanFilters;
+  /** The group a task is a copy of, for the "5 of 8 done" chip. */
+  groupOf: (task: BoardTask) => TaskGroupView | undefined;
   /** Whether a status change for this task is still saving. */
   isPending: (taskId: number) => boolean;
   onStatusChange: (task: BoardTask, status: TaskStatusValue) => void;
@@ -242,6 +246,7 @@ export function TaskKanban({
                       task={task}
                       today={today}
                       isMine={task.ownerId === viewerId}
+                      group={groupOf(task)}
                       pending={isPending(task.id)}
                       dragging={dragging?.id === task.id}
                       onDragStart={() => setDragging(task)}
@@ -291,6 +296,7 @@ function KanbanCard({
   task,
   today,
   isMine,
+  group,
   pending,
   dragging,
   onDragStart,
@@ -301,6 +307,7 @@ function KanbanCard({
   task: BoardTask;
   today: string;
   isMine: boolean;
+  group?: TaskGroupView;
   pending: boolean;
   dragging: boolean;
   onDragStart: () => void;
@@ -379,19 +386,25 @@ function KanbanCard({
         )}
       </div>
 
-      {!done &&
-        (task.needsNewOwner || task.reminderUndelivered || task.team) && (
-          <div className="flex min-w-0 flex-wrap gap-1.5">
-            {task.needsNewOwner && (
-              <Badge variant="warning">
-                <TriangleAlertIcon aria-hidden="true" />
-                Needs a new owner
-              </Badge>
-            )}
+      {(group ||
+        (!done &&
+          (task.needsNewOwner || task.reminderUndelivered || task.team))) && (
+        <div className="flex min-w-0 flex-wrap gap-1.5">
+          {!done && task.needsNewOwner && (
+            <Badge variant="warning">
+              <TriangleAlertIcon aria-hidden="true" />
+              Needs a new owner
+            </Badge>
+          )}
+          {!done && (
             <ReminderNotDelivered undelivered={task.reminderUndelivered} />
-            {task.team && <Badge variant="muted">{task.team.name}</Badge>}
-          </div>
-        )}
+          )}
+          {group && <GroupChip group={group} />}
+          {!done && task.team && (
+            <Badge variant="muted">{task.team.name}</Badge>
+          )}
+        </div>
+      )}
 
       <div className="flex min-w-0 items-center justify-between gap-2 text-[12.5px]">
         <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">

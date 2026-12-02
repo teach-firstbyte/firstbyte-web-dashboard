@@ -202,6 +202,9 @@ model Task {
   teamId      Int? @map("team_id")
   // The e-board meeting the task came from.
   meetingId   Int? @map("meeting_id")
+  // Set when this task was given to several people at once: each got their
+  // own copy, and the copies share a group. Null for a task given to one.
+  groupId     Int? @map("group_id")
 
   // Scheduled Slack reminders (2 days before, due today, overdue) count from
   // here: only one whose day is after this day (in Boston) is sent. Set when
@@ -223,12 +226,35 @@ model Task {
   // Deleting the team or the meeting keeps the task and clears the link.
   team      Team?          @relation(fields: [teamId], references: [id], onDelete: SetNull)
   meeting   Meeting?       @relation(fields: [meetingId], references: [id], onDelete: SetNull)
+  group     TaskGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   @@index([ownerId])
   @@index([createdById])
   @@index([meetingId])
   @@index([dueDate])
+  @@index([groupId])
   @@map("tasks")
+}
+
+/**
+ * One task given to several people at once. Each person has their own Task
+ * row (their own status and reminders); this ties the copies together, so the
+ * board can show "5 of 8 done" and an edit can go to all of them.
+ * Who is in it is fixed when it's made: someone who becomes a team lead later
+ * doesn't get a copy. A copy handed to someone else stays in the group.
+ */
+model TaskGroup {
+  id        Int      @id @default(autoincrement())
+  // What the copies went to, as it read when they were made: "Events leads",
+  // "All e-board", "All team leads", or "Shared" for any other set of people.
+  // Kept as text so renaming a team or changing its leads doesn't rewrite it.
+  label     String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  //relationships
+  tasks Task[]
+
+  @@map("task_groups")
 }
 
 /// An e-board member's Slack account, for DMs from the FirstByte Tasks bot.

@@ -1,4 +1,4 @@
-import { MeetingType, TeamJoinPolicy } from "@prisma/client";
+import { MeetingType } from "@prisma/client";
 import { prisma } from "@/server/db";
 import type { Viewer } from "@/server/viewer";
 import { ownerRole } from "@/lib/tasks/owners";
@@ -6,6 +6,7 @@ import {
   assertTaskAccess,
   clubToday,
   listTaskOwnerOptions,
+  listTaskTeams,
   listTasks,
   type TaskOwnerChoice,
   type TaskView,
@@ -58,12 +59,7 @@ export async function getTaskBoard(viewer: Viewer): Promise<TaskBoardData> {
   const [tasks, owners, teams, meetings] = await Promise.all([
     listTasks(viewer, { includeDone: true }),
     listTaskOwnerOptions(viewer),
-    // The e-board team itself isn't a label: every task is e-board work.
-    prisma.team.findMany({
-      where: { isActive: true, joinPolicy: TeamJoinPolicy.OPEN },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
+    listTaskTeams(),
     prisma.meeting.findMany({
       where: {
         type: MeetingType.EBOARD_MEETING,

@@ -9,6 +9,7 @@ import { monthAndDay } from "@/lib/format";
 import { dueLabel, formatDueLong } from "@/lib/tasks/board";
 import { cn } from "@/lib/utils";
 import { ReminderNotDelivered } from "./SlackFlags";
+import { GroupChip, type TaskGroupView } from "./TaskGroup";
 import { TaskStatusControl } from "./TaskStatusControl";
 import { firstName, personName, type BoardTask } from "./types";
 
@@ -35,6 +36,7 @@ export function TaskRow({
   today,
   showOwner,
   showTeam,
+  group,
   statusPending,
   onStatusChange,
   onOpen,
@@ -45,6 +47,8 @@ export function TaskRow({
   showOwner: boolean;
   /** Off when the group already is the team. */
   showTeam: boolean;
+  /** The group it's a copy of, for the "5 of 8 done" chip. */
+  group?: TaskGroupView;
   statusPending: boolean;
   onStatusChange: (task: BoardTask, status: TaskStatusValue) => void;
   /** Gets the title button, so focus can go back to it when the panel closes. */
@@ -99,6 +103,7 @@ export function TaskRow({
               Needs a new owner
             </Badge>
           )}
+          {group && <GroupChip group={group} />}
           {showTeam && task.team && (
             <Badge variant="muted">{task.team.name}</Badge>
           )}
